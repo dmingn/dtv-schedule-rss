@@ -4,10 +4,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    reviewers:
-      - dmingn
     groups:
-      minor-patch:
+      minor-patch-updates:
+        patterns:
+          - "*"
         update-types:
           - "minor"
           - "patch"
@@ -15,10 +15,21 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    reviewers:
-      - dmingn
     groups:
-      minor-patch:
+      minor-patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-patch-updates:
+        patterns:
+          - "*"
         update-types:
           - "minor"
           - "patch"
