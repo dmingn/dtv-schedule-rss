@@ -21,16 +21,18 @@ class NtvProgram(BaseModel):
     start_time: str
     end_time: str
     program_title_excluding_hanrei: str
-    program_content: str
+    program_content: str | None = None
     program_detail: str | None = None
     program_site_url: HttpUrl | None = None
 
     def to_program(self) -> Program:
+        content = self.program_content or ""
+        detail = f"\n{self.program_detail}" if self.program_detail else ""
+
         return Program(
             title=self.program_title_excluding_hanrei,
             url=self.program_site_url,
-            description=self.program_content
-            + (("\n" + self.program_detail) if self.program_detail else ""),
+            description=content + detail,
             start=datetime.datetime.strptime(
                 (
                     f"{self.actual_datetime.broadcast_date} "
