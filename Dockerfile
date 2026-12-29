@@ -1,4 +1,4 @@
-FROM python:3.13
+FROM python:3.15-slim
 
 RUN groupadd -g 1000 appgroup && \
     useradd -m -u 1000 -g appgroup appuser
