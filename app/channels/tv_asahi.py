@@ -16,57 +16,55 @@ from app.utils.http import fetch_text_with_retry
 
 logger = logging.getLogger(__name__)
 
+PROGRAM_HREF_DATE_PATTERN = re.compile(r"/pr/contents/(\d{8})_")
 
-def parse_day_str(day_str: str) -> datetime.datetime:
-    match = re.search(r"(\d+)月(\d+)日", day_str)
+
+def parse_program_href_date(href: str) -> datetime.datetime:
+    match = PROGRAM_HREF_DATE_PATTERN.search(href)
 
     if not match:
-        raise ValueError(f"Invalid day string: {day_str}")
+        raise ValueError(f"Invalid program href: {href}")
 
-    month, day = match.groups()
-
-    return datetime.datetime(
-        year=datetime.datetime.now().year,  # FIXME
-        month=int(month),
-        day=int(day),
-        tzinfo=ZoneInfo("Asia/Tokyo"),
+    return datetime.datetime.strptime(match.group(1), "%Y%m%d").replace(
+        tzinfo=ZoneInfo("Asia/Tokyo")
     )
 
 
-def calc_start_from_date_hours_and_minutes(
-    date: datetime.datetime, hours: int, minutes: int
+def calc_start_from_url_date_hours_and_minutes(
+    url_date: datetime.datetime, hours: int, minutes: int
 ) -> datetime.datetime:
-    return date + datetime.timedelta(
-        days=1 if hours < 4 else 0, hours=hours, minutes=minutes
+    # Why not use the URL date as-is: before 6:00 the URL date is the day
+    # before the start date.
+    return url_date + datetime.timedelta(
+        days=1 if hours < 6 else 0, hours=hours, minutes=minutes
     )
 
 
-def parse_new_day_table(new_day_table, date: datetime.datetime) -> Program:
+def parse_new_day_table(new_day_table) -> Program:
     min_span = new_day_table.find("span", class_="min")
     prog_name_span = new_day_table.find("span", class_="prog_name")
     expo_org_span = new_day_table.find("span", class_="expo_org")
     prog_name_span_a = prog_name_span.find("a")
+    href = prog_name_span_a["href"]
 
     hours_str, minuts_str = min_span.text.strip().split(":")
 
     return Program(
         title=prog_name_span.text.strip(),
-        url=HttpUrl("https://www.tv-asahi.co.jp/" + prog_name_span_a["href"]),
+        url=HttpUrl("https://www.tv-asahi.co.jp/" + href),
         description=expo_org_span.text.strip() if expo_org_span else "",
-        start=calc_start_from_date_hours_and_minutes(
-            date=date, hours=int(hours_str), minutes=int(minuts_str)
+        start=calc_start_from_url_date_hours_and_minutes(
+            url_date=parse_program_href_date(href),
+            hours=int(hours_str),
+            minutes=int(minuts_str),
         ),
     )
 
 
-def parse_bangumi_list_td(
-    bangumi_list_td, date: datetime.datetime
-) -> tuple[Program, ...]:
+def parse_bangumi_list_td(bangumi_list_td) -> tuple[Program, ...]:
     new_day_tables = bangumi_list_td.find_all("table", class_="new_day")
 
-    return tuple(
-        parse_new_day_table(new_day_table, date) for new_day_table in new_day_tables
-    )
+    return tuple(parse_new_day_table(new_day_table) for new_day_table in new_day_tables)
 
 
 def parse_html(html: str) -> tuple[Program, ...]:
@@ -76,18 +74,14 @@ def parse_html(html: str) -> tuple[Program, ...]:
     if not isinstance(tt_day_tr, Tag):
         raise ValueError("ttDay not found")
 
-    dates = [
-        parse_day_str(td.text.strip())
-        for td in tt_day_tr.find_all("td", class_=lambda x: x != "none")
-    ]
-
+    day_tds = tt_day_tr.find_all("td", class_=lambda x: x != "none")
     bangumi_list_tds = soup.find_all("td", attrs={"valign": "top"})
 
-    assert len(dates) == len(bangumi_list_tds) == 7
+    assert len(day_tds) == len(bangumi_list_tds) == 7
 
     return tuple(
         itertools.chain.from_iterable(
-            parse_bangumi_list_td(td, date) for td, date in zip(bangumi_list_tds, dates)
+            parse_bangumi_list_td(td) for td in bangumi_list_tds
         )
     )
 

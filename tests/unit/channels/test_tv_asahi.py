@@ -6,70 +6,60 @@ import httpx
 import pytest
 
 from app.channels.tv_asahi import (
-    calc_start_from_date_hours_and_minutes,
+    calc_start_from_url_date_hours_and_minutes,
     fetch_programs,
-    parse_day_str,
+    parse_program_href_date,
 )
+
+
+def test_parse_program_href_date_reads_yyyymmdd_from_contents_path():
+    # Arrange
+    href = "/pr/contents/20270101_24872.html"
+
+    # Act
+    url_date = parse_program_href_date(href)
+
+    # Assert
+    assert url_date == datetime.datetime(2027, 1, 1, tzinfo=ZoneInfo("Asia/Tokyo"))
+
+
+def test_parse_program_href_date_raises_when_contents_date_is_missing():
+    # Arrange
+    href = "/bangumi/index.html"
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="Invalid program href"):
+        parse_program_href_date(href)
 
 
 @pytest.mark.parametrize(
-    "day_str, expected",
+    "url_date, hours, minutes, expected",
     [
-        (
-            "1月1日(月)",
-            datetime.datetime(
-                year=datetime.datetime.now().year,
-                month=1,
-                day=1,
-                tzinfo=ZoneInfo("Asia/Tokyo"),
-            ),
+        pytest.param(
+            datetime.datetime(2027, 1, 1, tzinfo=ZoneInfo("Asia/Tokyo")),
+            6,
+            0,
+            datetime.datetime(2027, 1, 1, 6, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
+            id="six_am_keeps_url_date",
         ),
-        (
-            "12月31日(火)",
-            datetime.datetime(
-                year=datetime.datetime.now().year,
-                month=12,
-                day=31,
-                tzinfo=ZoneInfo("Asia/Tokyo"),
-            ),
+        pytest.param(
+            datetime.datetime(2026, 12, 31, tzinfo=ZoneInfo("Asia/Tokyo")),
+            5,
+            50,
+            datetime.datetime(2027, 1, 1, 5, 50, tzinfo=ZoneInfo("Asia/Tokyo")),
+            id="before_six_rolls_to_next_date",
         ),
     ],
 )
-def test_parse_day_str(day_str: str, expected: datetime.datetime):
-    assert parse_day_str(day_str) == expected
+def test_calc_start_from_url_date_hours_and_minutes_rolls_before_six(
+    url_date, hours, minutes, expected
+):
+    # Arrange
+    # Act
+    start = calc_start_from_url_date_hours_and_minutes(url_date, hours, minutes)
 
-
-@pytest.mark.parametrize(
-    "date, hours, minutes, expected",
-    [
-        (
-            datetime.datetime(2021, 1, 1, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-            4,
-            0,
-            datetime.datetime(2021, 1, 1, 4, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-        ),
-        (
-            datetime.datetime(2021, 1, 1, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-            23,
-            59,
-            datetime.datetime(2021, 1, 1, 23, 59, tzinfo=ZoneInfo("Asia/Tokyo")),
-        ),
-        (
-            datetime.datetime(2021, 1, 1, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-            0,
-            0,
-            datetime.datetime(2021, 1, 2, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-        ),
-        (
-            datetime.datetime(2021, 1, 1, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo")),
-            3,
-            59,
-            datetime.datetime(2021, 1, 2, 3, 59, tzinfo=ZoneInfo("Asia/Tokyo")),
-        ),
-    ],
-)
-def test_calc_start_from_date_hours_and_minutes(date, hours, minutes, expected):
-    assert calc_start_from_date_hours_and_minutes(date, hours, minutes) == expected
+    # Assert
+    assert start == expected
 
 
 @pytest.mark.parametrize(
